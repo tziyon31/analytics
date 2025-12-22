@@ -76,7 +76,7 @@ pipeline {
             configFile(fileId: "${MAVEN_SETTINGS_FILE_ID}", variable: 'MAVEN_SETTINGS')
           ]) {
             script {
-              echo "=== Feature branch: integration tests requested (#test-all) ==="
+              echo "===   Feature branch: integration tests requested (#test-all) ==="
               checkoutTestingSuiteFile('tests-sanity.txt')
               runSimulatorWithTelemetryAndAnalytics(env.MAVEN_SETTINGS, '99-SNAPSHOT')
             }
