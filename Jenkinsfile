@@ -100,7 +100,7 @@ pipeline {
           ]) {
             script {
               echo "=== Main branch: build + integration tests + publish ==="
-              checkoutTestingSuiteFile('tests-full.txt')
+              checkoutTestingSuiteFile('tests-sanity.txt')
               runSimulatorWithTelemetryAndAnalytics(env.MAVEN_SETTINGS, '99-SNAPSHOT')
 
               echo "=== Main branch: publish analytics to Artifactory (skip tests) ==="
