@@ -76,7 +76,7 @@ pipeline {
             configFile(fileId: "${MAVEN_SETTINGS_FILE_ID}", variable: 'MAVEN_SETTINGS')
           ]) {
             script {
-              echo "===   Feature branch: integration tests requested (#test-all) ==="
+              echo "===  Feature branch: integration tests requested (#test-all) ==="
               checkoutTestingSuiteFile('tests-sanity.txt')
               runSimulatorWithTelemetryAndAnalytics(env.MAVEN_SETTINGS, '99-SNAPSHOT')
             }
@@ -307,6 +307,20 @@ pipeline {
 }
 
 /* ================= FUNCTIONS (below pipeline) ================= */
+
+// Extract base version x.y from release/x.y (same pattern as product)
+def getReleaseBaseVersion() {
+  def branchName = env.BRANCH_NAME ?: ""
+  if (!branchName.startsWith("release/")) {
+    error "getReleaseBaseVersion called on non-release branch: ${branchName}"
+  }
+
+  def baseVersion = branchName.replaceFirst(/^release\//, '')
+  if (!(baseVersion ==~ /^[0-9]+\.[0-9]+$/)) {
+    error "Invalid release branch format. Expected release/x.y but got: ${branchName}"
+  }
+  return baseVersion
+}
 
 def determineNextVersion() {
   def branchName = (env.BRANCH_NAME ?: "").trim()
