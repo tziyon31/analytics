@@ -488,6 +488,90 @@ def runSimulatorShard(String mavenSettingsPath, String testsFile, String shardNa
   }
 }
 
+// Analytics-specific validation:
+// - analytics depends on telemetry, so we validate telemetry version is not SNAPSHOT and matches base version
+def validateAnalyticsComLidarVersions(String baseVersion, String mavenSettingsPath) {
+  withEnv(["BASE_VERSION=${baseVersion}", "MVN_SETTINGS=${mavenSettingsPath}"]) {
+    sh '''
+      set -euo pipefail
+
+      echo "=== Validating com.lidar versions for analytics release BASE_VERSION=${BASE_VERSION} ==="
+
+      # 1) Hard fail if repo files explicitly reference SNAPSHOT for com.lidar (pom is the common place)
+      # Only check XML and properties files, exclude Jenkinsfile and other non-dependency files
+      if grep -RIn --exclude-dir=target --exclude-dir=.git --include="*.xml" --include="*.properties" "com\\.lidar" . | grep -E "SNAPSHOT" >/dev/null 2>&1; then
+        echo "ERROR: Found SNAPSHOT reference for com.lidar in repository files:"
+        grep -RIn --exclude-dir=target --exclude-dir=.git --include="*.xml" --include="*.properties" "com\\.lidar" . | grep -E "SNAPSHOT" || true
+        exit 1
+      fi
+
+      # 2) Evaluate common version properties (if they exist) and enforce: not SNAPSHOT + same major.minor
+      # If a property doesn't exist, mvn will print an error; we treat missing as "skip".
+      eval_prop () {
+        local expr="$1"
+        mvn -s "$MVN_SETTINGS" -q -DforceStdout -Dexpression="$expr" help:evaluate 2>/dev/null || true
+      }
+
+      TELEMETRY_VER="$(eval_prop lidar.telemetry.version | tr -d '\\r' | tail -1 | xargs || true)"
+
+      check_ver () {
+        local name="$1"
+        local ver="$2"
+        if [ -z "$ver" ]; then
+          echo "Info: $name not defined (skipping property check)."
+          return 0
+        fi
+        if echo "$ver" | grep -qi "SNAPSHOT"; then
+          echo "ERROR: $name is SNAPSHOT: $ver"
+          exit 1
+        fi
+        if ! echo "$ver" | grep -Eq "^${BASE_VERSION}\\.[0-9]+$"; then
+          echo "ERROR: $name not compatible with ${BASE_VERSION}.x : $ver"
+          exit 1
+        fi
+        echo "OK: $name=$ver"
+      }
+
+      check_ver "lidar.telemetry.version" "$TELEMETRY_VER"
+
+      echo "Dependency/version validation PASSED."
+    '''
+  }
+}
+
+// Run parallel integration tests for analytics release
+def runAnalyticsReleaseIntegrationTests(String baseVersion, String mavenSettingsPath) {
+  // 1) Fetch full test suite into workspace
+  checkoutTestingSuiteFile('tests-full.txt')
+
+  // 2) Split tests-full.txt into two shards
+  sh '''
+    set -euo pipefail
+    if [ ! -f "tests.txt" ]; then
+      echo "ERROR: tests.txt not found after checkoutTestingSuiteFile"
+      ls -la || true
+      exit 1
+    fi
+
+    mv tests.txt tests-full.txt
+
+    echo "=== Splitting tests-full.txt into two shards ==="
+    split -n l/2 tests-full.txt tests-part-
+    mv tests-part-aa tests-part-1.txt
+    mv tests-part-ab tests-part-2.txt
+  '''
+
+  // 3) Run two shards in parallel
+  parallel(
+    shard1: {
+      runSimulatorShard(mavenSettingsPath, 'tests-part-1.txt', 'rel-shard1')
+    },
+    shard2: {
+      runSimulatorShard(mavenSettingsPath, 'tests-part-2.txt', 'rel-shard2')
+    }
+  )
+}
+
 def tagAndPush(String version, String remoteUrl) {
   sh """
     set -euo pipefail
