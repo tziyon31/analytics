@@ -210,7 +210,12 @@ pipeline {
                 echo "Base version: ${baseVersion}"
                 echo "Release version: ${releaseVersion}"
 
+                echo "Setting Maven version to ${releaseVersion}"
                 mvn -s "${env.MAVEN_SETTINGS}" -U versions:set -DnewVersion=${releaseVersion}
+                mvn -s "${env.MAVEN_SETTINGS}" -U versions:commit
+                
+                echo "Updating com.lidar dependency properties to ${releaseVersion}"
+                mvn -s "${env.MAVEN_SETTINGS}" -U versions:set-property -Dproperty=lidar.telemetry.version -DnewVersion=${releaseVersion}
                 mvn -s "${env.MAVEN_SETTINGS}" -U versions:commit
 
                 mvn -s "${env.MAVEN_SETTINGS}" -U clean package
